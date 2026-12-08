@@ -1,0 +1,51 @@
+name: watchtower
+services:
+  api:
+    build:
+      context: ./backend
+    environment:
+      WATCHTOWER_ENVIRONMENT: ${WATCHTOWER_ENVIRONMENT:-demo}
+      WATCHTOWER_DATABASE_PATH: /data/watchtower.db
+      WATCHTOWER_API_KEY: ${WATCHTOWER_API_KEY:-wt_demo_ingest_key_change_me}
+      WATCHTOWER_DASHBOARD_TOKEN: ${WATCHTOWER_DASHBOARD_TOKEN:-}
+      WATCHTOWER_ALLOWED_ORIGINS: ${WATCHTOWER_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:5173}
+      WATCHTOWER_RETENTION_DAYS: ${WATCHTOWER_RETENTION_DAYS:-14}
+    volumes:
+      - watchtower-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)"]
+      interval: 10s
+      timeout: 4s
+      retries: 8
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WATCHTOWER_PORT:-8080}:80"
+    restart: unless-stopped
+
+  simulator:
+    build:
+      context: ./backend
+    command: ["python", "-m", "app.simulator"]
+    environment:
+      WATCHTOWER_API_URL: http://api:8000
+      WATCHTOWER_API_KEY: ${WATCHTOWER_API_KEY:-wt_demo_ingest_key_change_me}
+      WATCHTOWER_DEMO_TRAFFIC: ${WATCHTOWER_DEMO_TRAFFIC:-true}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+    profiles: [demo]
+
+volumes:
+  watchtower-data:
